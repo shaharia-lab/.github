@@ -1,0 +1,45 @@
+# Hardened Go CI starter (shaharia-lab).
+#
+# Conventions enforced here (see GITHUB_SECURITY.md in the infrastructure repo):
+#   - every action is pinned by full commit SHA (mutable tags are an attack vector)
+#   - least-privilege GITHUB_TOKEN: read-only at the top level
+#   - step-security/harden-runner in `audit` mode (flip to `block` once the
+#     egress allowlist is known) — neutralises runner-side exfiltration
+#
+# When Dependabot/Renovate bumps these action digests, REVIEW them — never
+# auto-merge github-actions updates.
+name: CI
+
+on:
+  push:
+    branches: ["$default-branch"]
+  pull_request:
+    branches: ["$default-branch"]
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: step-security/harden-runner@9af89fc71515a100421586dfdb3dc9c984fbf411 # v2.19.4
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6.4.0
+        with:
+          go-version: stable
+      - uses: golangci/golangci-lint-action@82606bf257cbaff209d206a39f5134f0cfbfd2ee # v9.2.1
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: step-security/harden-runner@9af89fc71515a100421586dfdb3dc9c984fbf411 # v2.19.4
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6.4.0
+        with:
+          go-version: stable
+      - run: go test -race -mod=readonly ./...
