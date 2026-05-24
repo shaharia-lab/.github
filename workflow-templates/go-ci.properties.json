@@ -1,0 +1,6 @@
+{
+  "name": "Go CI (hardened, shaharia-lab)",
+  "description": "SHA-pinned lint + test with least-privilege permissions and harden-runner egress audit.",
+  "categories": ["Go", "Continuous integration"],
+  "filePatterns": ["go.mod$"]
+}

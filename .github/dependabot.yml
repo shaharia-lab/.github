@@ -1,0 +1,21 @@
+# Dependabot config for the .github repo ITSELF.
+#
+# NOTE: GitHub does NOT propagate dependabot.yml org-wide — unlike community
+# health files (SECURITY.md, etc.), a dependabot.yml only configures the repo it
+# lives in. New repos pick up Dependabot ALERTS automatically (org default, set
+# in the infrastructure IaC), but to get Dependabot version-update PRs each repo
+# must add its own dependabot.yml. Use the block below as the copy-paste
+# reference; the hardened starter workflow lives in ../workflow-templates/.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    # Do NOT auto-merge github-actions updates: a malicious or compromised
+    # digest bump must be reviewed by a human (re-pinning is only as safe as the
+    # review of the bump). Auto-merge is acceptable for trusted lib patch bumps,
+    # never for Actions.
+    commit-message:
+      prefix: "chore(actions)"
