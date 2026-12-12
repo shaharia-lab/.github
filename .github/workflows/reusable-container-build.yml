@@ -1,0 +1,144 @@
+# Reusable hardened container build, keyless Cosign signing, and SLSA build
+# provenance workflow for shaharia-lab repositories.
+#
+# Usage from a caller workflow:
+#   jobs:
+#     build:
+#       permissions:
+#         contents: read
+#         packages: write
+#         id-token: write
+#         attestations: write
+#       uses: shaharia-lab/.github/.github/workflows/reusable-container-build.yml@<40-char-sha>
+#       with:
+#         image-name: ghcr.io/shaharia-lab/<app>
+name: Reusable Container Build, Cosign & SLSA Provenance
+
+on:
+  workflow_call:
+    inputs:
+      image-name:
+        description: "Full container image name (e.g. ghcr.io/shaharia-lab/my-app)"
+        required: true
+        type: string
+      registry:
+        description: "Container registry hostname"
+        required: false
+        default: "ghcr.io"
+        type: string
+      context:
+        description: "Docker build context directory"
+        required: false
+        default: "."
+        type: string
+      dockerfile:
+        description: "Path to Dockerfile"
+        required: false
+        default: "Dockerfile"
+        type: string
+      platforms:
+        description: "Target platforms for buildx"
+        required: false
+        default: "linux/amd64"
+        type: string
+      push:
+        description: "Whether to push the built image (disabled on pull_request automatically)"
+        required: false
+        default: true
+        type: boolean
+      sign:
+        description: "Whether to sign the pushed image digest with keyless Cosign"
+        required: false
+        default: true
+        type: boolean
+      attest:
+        description: "Whether to generate SLSA build provenance attestation"
+        required: false
+        default: true
+        type: boolean
+    outputs:
+      digest:
+        description: "Built container image digest"
+        value: ${{ jobs.build-and-sign.outputs.digest }}
+      image-ref:
+        description: "Immutable image reference pinned by digest"
+        value: ${{ jobs.build-and-sign.outputs.image-ref }}
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-sign:
+    name: Build, Sign & Attest Container Image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+      image-ref: ${{ inputs.image-name }}@${{ steps.build.outputs.digest }}
+
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@4d991eb9b905ef189e4c376166672c3f2f230481 # v2.11.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@b5ca514318bd6ebac0fb2aedd5d36ec1b5c232a2 # v3.10.0
+
+      - name: Log in to container registry
+        if: inputs.push && github.event_name != 'pull_request'
+        uses: docker/login-action@74a5d142397b4f367a81961eba4e8cd7edddf772 # v3.4.0
+        with:
+          registry: ${{ inputs.registry }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract image metadata
+        id: meta
+        uses: docker/metadata-action@902fa8ec7d6ecbf8d84d538b9b233a880e428804 # v5.7.0
+        with:
+          images: ${{ inputs.image-name }}
+          tags: |
+            type=sha,format=long
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+
+      - name: Build and push container image
+        id: build
+        uses: docker/build-push-action@471d1dc4e07e5cdedd4c2171150001c434f0b7a4 # v6.15.0
+        with:
+          context: ${{ inputs.context }}
+          file: ${{ inputs.dockerfile }}
+          platforms: ${{ inputs.platforms }}
+          push: ${{ inputs.push && github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          sbom: true
+          provenance: mode=max
+
+      - name: Install Cosign
+        if: inputs.push && inputs.sign && github.event_name != 'pull_request'
+        uses: sigstore/cosign-installer@d7d6bc7722e3daa8354c50bcb52f4837da5e9b6a # v3.8.1
+
+      - name: Sign container image digest with keyless Cosign
+        if: inputs.push && inputs.sign && github.event_name != 'pull_request'
+        env:
+          IMAGE_NAME: ${{ inputs.image-name }}
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          cosign sign --yes "${IMAGE_NAME}@${IMAGE_DIGEST}"
+
+      - name: Attest SLSA build provenance
+        if: inputs.push && inputs.attest && github.event_name != 'pull_request'
+        uses: actions/attest-build-provenance@c074443f1aee8d4aeeae555aebba3282517141b2 # v2.2.3
+        with:
+          subject-name: ${{ inputs.image-name }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true

@@ -1,6 +1,6 @@
 # Hardened Go CI starter (shaharia-lab).
 #
-# Conventions enforced here (see GITHUB_SECURITY.md in the infrastructure repo):
+# Conventions enforced here:
 #   - every action is pinned by full commit SHA (mutable tags are an attack vector)
 #   - least-privilege GITHUB_TOKEN: read-only at the top level
 #   - step-security/harden-runner in `audit` mode (flip to `block` once the

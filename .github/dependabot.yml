@@ -1,21 +1,31 @@
-# Dependabot config for the .github repo ITSELF.
+# Dependabot config for shaharia-lab/.github and copy-paste reference for org repos.
 #
 # NOTE: GitHub does NOT propagate dependabot.yml org-wide — unlike community
 # health files (SECURITY.md, etc.), a dependabot.yml only configures the repo it
-# lives in. New repos pick up Dependabot ALERTS automatically (org default, set
-# in the infrastructure IaC), but to get Dependabot version-update PRs each repo
-# must add its own dependabot.yml. Use the block below as the copy-paste
-# reference; the hardened starter workflow lives in ../workflow-templates/.
+# lives in. Each repository must add its own .github/dependabot.yml following
+# this standard:
+#   - patch-only version updates on the 1st and 15th of each month (Europe/Berlin)
+#   - cooldown: 21 days for github-actions, docker, terraform; 14 days for others
+#   - grouped patch updates and grouped security updates per ecosystem
+#   - NEVER auto-merge github-actions updates: review digest bumps manually
 version: 2
 updates:
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 5
-    # Do NOT auto-merge github-actions updates: a malicious or compromised
-    # digest bump must be reviewed by a human (re-pinning is only as safe as the
-    # review of the bump). Auto-merge is acceptable for trusted lib patch bumps,
-    # never for Actions.
-    commit-message:
-      prefix: "chore(actions)"
+      interval: "cron"
+      cronjob: "0 6 1,15 * *"
+      timezone: "Europe/Berlin"
+    cooldown:
+      default-days: 21
+    open-pull-requests-limit: 2
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+    groups:
+      github-actions-patch:
+        applies-to: version-updates
+        patterns: ["*"]
+      github-actions-security:
+        applies-to: security-updates
+        patterns: ["*"]
